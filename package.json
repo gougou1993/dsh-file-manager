@@ -1,6 +1,6 @@
 {
   "name": "@oakzhong/dsh-file-manager",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -11,7 +11,8 @@
     ".": "./index.js",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg"
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
   },
   "files": [
     "index.js",
@@ -21,9 +22,13 @@
     "icon.svg",
     "icon.png",
     "README.md",
-    "README.zh.md"
+    "README.en.md",
+    "package.json",
+    "screenshots.json",
+    "assets/*.png"
   ],
   "dsh": {
+    "manifestVersion": 1,
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
@@ -33,9 +38,6 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale"
       ]
-    },
-    "compatibility": {
-      "dsh": ">=0.2.0-rc.1 <0.3.0-0"
     }
   },
   "keywords": [
@@ -44,5 +46,17 @@
     "deepseek-harness",
     "deepseek"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gougou1993/dsh-file-manager.git"
+  },
+  "homepage": "https://github.com/gougou1993/dsh-file-manager#readme",
+  "bugs": {
+    "url": "https://github.com/gougou1993/dsh-file-manager/issues"
+  },
+  "icon": "./icon.svg",
+  "engines": {
+    "dsh": ">=0.2.0-rc.1"
+  }
 }
