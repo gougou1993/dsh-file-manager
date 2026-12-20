@@ -25,6 +25,8 @@ window.__ModuleLoader__.load({
       line: '{n} 行', chars: '{n} 字符', listFailed: '无法读取文件列表。',
       readFailed: '无法读取文件。', root: '根目录', back: '返回',
       openNew: '新窗口打开',
+      openInFolder: '在访达打开', openInExplorer: '在资源管理器打开', openInFolderGeneric: '在文件管理器打开',
+      revealInFolder: '在文件管理器中定位', openUnavailable: '当前环境不支持在系统文件管理器中打开',
       newFolder: '新建文件夹', folderName: '文件夹名称', create: '创建',
       edit: '编辑', save: '保存', cancel: '取消', saved: '已保存',
       confirmOverwrite: '确定保存覆盖该文件？', newFile: '新建文件', fileName: '文件名',
@@ -42,6 +44,8 @@ window.__ModuleLoader__.load({
       line: '{n} lines', chars: '{n} chars', listFailed: 'Failed to list directory.',
       readFailed: 'Failed to read file.', root: 'Root', back: 'Back',
       openNew: 'Open in new tab',
+      openInFolder: 'Open in Finder', openInExplorer: 'Open in Explorer', openInFolderGeneric: 'Open in file manager',
+      revealInFolder: 'Reveal in file manager', openUnavailable: 'Native file manager opening is unavailable in this environment',
       newFolder: 'New folder', folderName: 'Folder name', create: 'Create',
       edit: 'Edit', save: 'Save', cancel: 'Cancel', saved: 'Saved',
       confirmOverwrite: 'Overwrite this file?', newFile: 'New file', fileName: 'File name',
@@ -99,6 +103,7 @@ window.__ModuleLoader__.load({
 
     function FilePanel({ ctx }) {
       const [workspaces, setWorkspaces] = useState([])
+      const [desktopInfo, setDesktopInfo] = useState({ canOpen: false, fileManager: null })
       const [root, setRoot] = useState('')
       const [dir, setDir] = useState('')
       const [items, setItems] = useState([])
@@ -132,6 +137,7 @@ window.__ModuleLoader__.load({
       }, [])
 
       useEffect(() => {
+        api('/desktop-info').then((d) => { setDesktopInfo({ canOpen: Boolean(d.canOpen), fileManager: d.fileManager || null }) }).catch(() => {})
         api('/meta').then((m) => {
           const ws = m.workspaces || []
           setWorkspaces(ws)
@@ -151,6 +157,15 @@ window.__ModuleLoader__.load({
           setMsg('')
         } catch (e) { setErr(e.message || t('readFailed')); setFile(null) }
       }, [root, encoding])
+
+      // Open the workspace root or reveal an item in the native file manager.
+      const openInFolder = useCallback(async (rel) => {
+        if (!root || !desktopInfo.canOpen) return
+        setErr('')
+        try {
+          await api('/open-in-folder', { root, path: rel || '' })
+        } catch (e) { setErr(e.message || t('revealInFolder')) }
+      }, [root, desktopInfo.canOpen])
 
       const onItemClick = useCallback((item) => {
         if (item.dir) {
@@ -291,6 +306,12 @@ window.__ModuleLoader__.load({
           }, workspaces.map((w) => h('option', { key: w.id, value: w.path }, w.title || w.path))),
           h('button', { type: 'button', className: 'dshFm-btn', disabled: busy || !root, onClick: goUp }, '↑ ' + t('up')),
           h('button', { type: 'button', className: 'dshFm-btn', disabled: busy || !root, onClick: () => loadDir(root, dir) }, t('refresh')),
+          h('button', {
+            type: 'button', className: 'dshFm-btn',
+            disabled: busy || !root || !desktopInfo.canOpen,
+            title: desktopInfo.canOpen ? '' : t('openUnavailable'),
+            onClick: () => openInFolder(''),
+          }, desktopInfo.fileManager === 'finder' ? t('openInFolder') : (desktopInfo.fileManager === 'explorer' ? t('openInExplorer') : t('openInFolderGeneric'))),
           h('button', { type: 'button', className: 'dshFm-btn dshFm-btnNew' + (showNewFolder ? ' dshFm-btnActive' : ''), disabled: busy || !root, onClick: () => { setShowNewFile(false); setShowNewFolder((v) => !v) } }, '📁+ ' + t('newFolder')),
           h('button', { type: 'button', className: 'dshFm-btn dshFm-btnNewAlt' + (showNewFile ? ' dshFm-btnActive' : ''), disabled: busy || !root, onClick: () => { setShowNewFolder(false); setShowNewFile((v) => !v) } }, '📄+ ' + t('newFile'))
         ),
@@ -362,6 +383,7 @@ window.__ModuleLoader__.load({
                     h('span', { className: 'dshFm-size' }, item.dir ? '—' : humanSize(item.size)),
                     h('span', { className: 'dshFm-time' }, timeStr(item.mtime)),
                     h('span', { className: 'dshFm-itemActions' },
+                      desktopInfo.canOpen ? h('button', { type: 'button', className: 'dshFm-mini', title: t('revealInFolder'), onClick: (e) => { e.stopPropagation(); openInFolder(item.path) } }, '📂') : null,
                       h('button', { type: 'button', className: 'dshFm-mini', title: t('rename'), onClick: (e) => { e.stopPropagation(); startRename(item) } }, '✎'),
                       h('button', { type: 'button', className: 'dshFm-mini dshFm-miniDel', title: t('delete'), onClick: (e) => { e.stopPropagation(); deleteItem(item) } }, '×')
                     )

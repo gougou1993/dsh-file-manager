@@ -6,7 +6,7 @@ import { readFile, stat, readdir, writeFile, mkdir, rename, rm } from 'node:fs/p
 import { isAbsolute, join, relative, resolve, sep, extname, basename, dirname } from 'node:path'
 
 export const name = 'dsh-file-manager'
-export const inject = ['connection', 'workspaceRegistry']
+export const inject = ['connection', 'workspaceRegistry', 'desktopFiles']
 
 const API = '/api/dsh-file-manager'
 const MAX_READ = 4 * 1024 * 1024
@@ -66,6 +66,37 @@ export function apply(ctx) {
     register(route('meta', ['GET'], () => json({
       workspaces: ctx.workspaceRegistry.list().map((w) => ({ id: w.id, title: w.title, path: w.path })),
     })))
+
+    // Desktop info: whether native file-manager opening is available.
+    register(route('desktop-info', ['GET'], () => {
+      try {
+        const canOpen = ctx.desktopFiles.canOpen ? ctx.desktopFiles.canOpen() : false
+        const desk = ctx.desktopFiles.hostDesktop ? ctx.desktopFiles.hostDesktop() : { name: '', available: false, fileManager: null }
+        return json({ canOpen: Boolean(canOpen), fileManager: desk.fileManager || null, name: desk.name || '', available: Boolean(desk.available) })
+      } catch (error) { return json({ canOpen: false, fileManager: null, name: '', available: false }) }
+    }))
+
+    // Open a workspace directory (or reveal an item) in the native file manager.
+    register(route('open-in-folder', ['POST'], async (request) => {
+      try {
+        const body = await readBody(request)
+        const root = resolveRoot(ctx.workspaceRegistry, body.root || '')
+        const rel = typeof body.path === 'string' ? body.path : ''
+        let target = root
+        if (rel) {
+          target = resolve(join(root, rel))
+          if (!inside(root, target)) throw new FsError('目标路径超出工作区范围。')
+        }
+        const ctrl = new AbortController()
+        const timer = setTimeout(() => ctrl.abort(), 10000)
+        try {
+          const result = await ctx.desktopFiles.open({ path: target, action: 'reveal' }, ctrl.signal)
+          return json({ ok: true, path: target, result })
+        } finally { clearTimeout(timer) }
+      } catch (error) {
+        return failure(error, '无法在系统文件管理器中打开。')
+      }
+    }))
 
     register(route('list', ['GET'], async (request) => {
       try {

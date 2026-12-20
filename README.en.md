@@ -39,6 +39,7 @@ dsh plugin --profile desktop add @oakzhong/dsh-file-manager
 - **Edit text**: switch a text file to Edit mode, change it and save — written straight to disk.
 - **Manage files**: create files/folders, rename inline, and delete with confirmation (folders recursively).
 - **Hidden files**: toggle whether `.`-prefixed files are shown (hidden by default).
+- **Open in your file manager**: one click to open the workspace in Finder/Explorer, or reveal any item from its row.
 
 ## Getting started
 
@@ -70,6 +71,13 @@ dsh plugin --profile desktop add @oakzhong/dsh-file-manager
 - **New file**: create an empty file and enter Edit mode automatically (`.txt` appended if no extension).
 - **Rename**: inline edit of the name, Enter to save / Esc to cancel.
 - **Delete**: files and folders can be deleted with confirmation; folders are removed recursively and the root cannot be deleted.
+
+## Open in your file manager
+
+- The **Open in Finder / Explorer** toolbar button opens the current workspace root in your native file manager.
+- The 📂 icon on each row reveals and selects that file/folder in the file manager (Finder on macOS, Explorer on Windows).
+- Only available in Desktop deployments; on headless/CLI setups the button is disabled with a hint instead of failing silently.
+- Paths are validated against the registered workspace and the desktop service before any native command runs.
 
 ## Safety & limits
 
