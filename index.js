@@ -6,7 +6,7 @@ import { readFile, stat, readdir, writeFile, mkdir, rename, rm } from 'node:fs/p
 import { isAbsolute, join, relative, resolve, sep, extname, basename, dirname } from 'node:path'
 
 export const name = 'dsh-file-manager'
-export const inject = ['connection', 'workspaceRegistry', 'desktopFiles']
+export const inject = ['connection', 'workspaceRegistry', 'desktopFiles', 'subprocess']
 
 const API = '/api/dsh-file-manager'
 const MAX_READ = 4 * 1024 * 1024
@@ -74,6 +74,54 @@ export function apply(ctx) {
         const desk = ctx.desktopFiles.hostDesktop ? ctx.desktopFiles.hostDesktop() : { name: '', available: false, fileManager: null }
         return json({ canOpen: Boolean(canOpen), fileManager: desk.fileManager || null, name: desk.name || '', available: Boolean(desk.available) })
       } catch (error) { return json({ canOpen: false, fileManager: null, name: '', available: false }) }
+    }))
+
+    // Terminal info: which native terminal command this platform uses.
+    register(route('terminal-info', ['GET'], () => {
+      const platform = process.platform
+      const supported = platform === 'darwin' || platform === 'win32'
+      const terminal = platform === 'darwin' ? 'Terminal' : (platform === 'win32' ? 'Command Prompt' : '')
+      return json({ supported, platform, terminal })
+    }))
+
+    // Open a directory in the native terminal app (cwd = that directory).
+    register(route('open-terminal', ['POST'], async (request) => {
+      try {
+        const body = await readBody(request)
+        const root = resolveRoot(ctx.workspaceRegistry, body.root || '')
+        const rel = typeof body.path === 'string' ? body.path : ''
+        let target = root
+        if (rel) {
+          target = resolve(join(root, rel))
+          if (!inside(root, target)) throw new FsError('目标路径超出工作区范围。')
+        }
+        // If the path points to a file, use its parent directory.
+        try {
+          const st = await stat(target)
+          if (st.isFile()) target = dirname(target)
+        } catch (_) { /* let the terminal command surface a missing path */ }
+        const plat = process.platform
+        let argv
+        if (plat === 'darwin') {
+          argv = ['open', '-a', 'Terminal', target]
+        } else if (plat === 'win32') {
+          argv = ['cmd', '/K', 'cd', '/d', target]
+        } else {
+          throw new FsError('当前平台不支持在终端中打开。', 400)
+        }
+        const exe = await ctx.subprocess.resolveExecutable(argv[0])
+        const handle = ctx.subprocess.spawn({
+          argv: [exe, ...argv.slice(1)],
+          cwd: root,
+          stdio: { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' },
+          graceMs: 2000,
+        })
+        // Native terminal apps detach immediately; do not wait for exit.
+        handle.done.catch(() => {})
+        return json({ ok: true, path: target, terminal: plat === 'darwin' ? 'Terminal' : 'Command Prompt' })
+      } catch (error) {
+        return failure(error, '无法在终端中打开。')
+      }
     }))
 
     // Open a workspace directory (or reveal an item) in the native file manager.
