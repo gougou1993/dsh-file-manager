@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const zh = {
       title: '文件管理', subtitle: '浏览当前工作区的文件，点击文件预览内容。',
       workspace: '工作区', files: '文件', refresh: '刷新', up: '上一级',
-      name: '名称', size: '大小', modified: '修改时间',
+      name: '名称', size: '大小', modified: '修改时间', actions: '操作',
       noWorkspace: '还没有已注册的工作区。请先在左侧栏打开一个项目目录。',
       emptyDir: '这个目录是空的。', selectFile: '选择一个文件进行预览。',
       binary: '二进制文件，无法文本预览。', encoding: '编码',
@@ -38,7 +38,7 @@ window.__ModuleLoader__.load({
     const en = {
       title: 'File manager', subtitle: 'Browse files in the current workspace and preview them.',
       workspace: 'Workspace', files: 'Files', refresh: 'Refresh', up: 'Up',
-      name: 'Name', size: 'Size', modified: 'Modified',
+      name: 'Name', size: 'Size', modified: 'Modified', actions: 'Actions',
       noWorkspace: 'No registered workspace yet. Open a project folder from the left sidebar first.',
       emptyDir: 'This directory is empty.', selectFile: 'Select a file to preview it.',
       binary: 'Binary file — text preview unavailable.', encoding: 'Encoding',
@@ -376,7 +376,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dshFm-cols' },
           h('div', { className: 'dshFm-col dshFm-list' },
             h('div', { className: 'dshFm-listHead' },
-              h('span', null, t('name')), h('span', null, t('size')), h('span', null, t('modified'))
+              h('span', null, t('name')), h('span', null, t('size')), h('span', null, t('modified')), h('span', null, t('actions'))
             ),
             h('div', { className: 'dshFm-scroll' },
               visibleItems.length === 0
@@ -507,8 +507,8 @@ window.__ModuleLoader__.load({
 .dshFm-col{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
 .dshFm-list{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:8px;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .dshFm-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
-.dshFm-listHead{display:grid;grid-template-columns:1fr 66px 96px 44px;gap:6px;padding:4px 8px;font-size:10.5px;color:var(--dsw-alias-label-secondary);border-bottom:1px solid var(--dsw-alias-border-l1);flex:0 0 auto}
-.dshFm-item{display:grid;grid-template-columns:1fr 66px 96px 44px;gap:6px;align-items:center;padding:7px 8px;border-radius:7px;font-size:12px;cursor:pointer;overflow:hidden;flex:0 0 auto;min-height:28px}
+.dshFm-listHead{display:grid;grid-template-columns:1fr 66px 96px 88px;gap:6px;padding:4px 8px;font-size:10.5px;color:var(--dsw-alias-label-secondary);border-bottom:1px solid var(--dsw-alias-border-l1);flex:0 0 auto}
+.dshFm-item{display:grid;grid-template-columns:1fr 66px 96px 88px;gap:6px;align-items:center;padding:7px 8px;border-radius:7px;font-size:12px;cursor:pointer;overflow:hidden;flex:0 0 auto;min-height:28px}
 .dshFm-item:hover{background:var(--dsw-alias-bg-layer-2)}
 .dshFm-itemOn{background:var(--dsw-alias-bg-layer-2);outline:1px solid var(--dsw-alias-brand-primary)}
 .dshFm-itemActions{display:flex;gap:2px;align-items:center;justify-content:flex-end}
