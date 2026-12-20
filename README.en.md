@@ -40,6 +40,7 @@ dsh plugin --profile desktop add @oakzhong/dsh-file-manager
 - **Manage files**: create files/folders, rename inline, and delete with confirmation (folders recursively).
 - **Hidden files**: toggle whether `.`-prefixed files are shown (hidden by default).
 - **Open in your file manager**: one click to open the workspace in Finder/Explorer, or reveal any item from its row.
+- **Open in Terminal**: toolbar and row icons open the corresponding directory in the system terminal.
 
 ## Getting started
 
@@ -78,6 +79,12 @@ dsh plugin --profile desktop add @oakzhong/dsh-file-manager
 - The 📂 icon on each row reveals and selects that file/folder in the file manager (Finder on macOS, Explorer on Windows).
 - Only available in Desktop deployments; on headless/CLI setups the button is disabled with a hint instead of failing silently.
 - Paths are validated against the registered workspace and the desktop service before any native command runs.
+
+## Open in Terminal
+
+- The **Open in Terminal** toolbar button opens the current directory in the system terminal (Terminal.app on macOS, Command Prompt on Windows).
+- The `>_` icon on a row opens that folder in the terminal; for a file it opens the containing folder.
+- On unsupported platforms the button is disabled with a hint.
 
 ## Safety & limits
 
