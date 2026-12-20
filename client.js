@@ -27,6 +27,7 @@ window.__ModuleLoader__.load({
       openNew: '新窗口打开',
       openInFolder: '在访达打开', openInExplorer: '在资源管理器打开', openInFolderGeneric: '在文件管理器打开',
       revealInFolder: '在文件管理器中定位', openUnavailable: '当前环境不支持在系统文件管理器中打开',
+      openInTerminal: '在终端打开', openTerminalUnsupported: '当前平台不支持在终端中打开',
       newFolder: '新建文件夹', folderName: '文件夹名称', create: '创建',
       edit: '编辑', save: '保存', cancel: '取消', saved: '已保存',
       confirmOverwrite: '确定保存覆盖该文件？', newFile: '新建文件', fileName: '文件名',
@@ -46,6 +47,7 @@ window.__ModuleLoader__.load({
       openNew: 'Open in new tab',
       openInFolder: 'Open in Finder', openInExplorer: 'Open in Explorer', openInFolderGeneric: 'Open in file manager',
       revealInFolder: 'Reveal in file manager', openUnavailable: 'Native file manager opening is unavailable in this environment',
+      openInTerminal: 'Open in Terminal', openTerminalUnsupported: 'Opening a terminal is unsupported on this platform',
       newFolder: 'New folder', folderName: 'Folder name', create: 'Create',
       edit: 'Edit', save: 'Save', cancel: 'Cancel', saved: 'Saved',
       confirmOverwrite: 'Overwrite this file?', newFile: 'New file', fileName: 'File name',
@@ -104,6 +106,7 @@ window.__ModuleLoader__.load({
     function FilePanel({ ctx }) {
       const [workspaces, setWorkspaces] = useState([])
       const [desktopInfo, setDesktopInfo] = useState({ canOpen: false, fileManager: null })
+      const [terminalInfo, setTerminalInfo] = useState({ supported: false, terminal: '' })
       const [root, setRoot] = useState('')
       const [dir, setDir] = useState('')
       const [items, setItems] = useState([])
@@ -138,6 +141,7 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         api('/desktop-info').then((d) => { setDesktopInfo({ canOpen: Boolean(d.canOpen), fileManager: d.fileManager || null }) }).catch(() => {})
+        api('/terminal-info').then((d) => { setTerminalInfo({ supported: Boolean(d.supported), terminal: d.terminal || '' }) }).catch(() => {})
         api('/meta').then((m) => {
           const ws = m.workspaces || []
           setWorkspaces(ws)
@@ -166,6 +170,15 @@ window.__ModuleLoader__.load({
           await api('/open-in-folder', { root, path: rel || '' })
         } catch (e) { setErr(e.message || t('revealInFolder')) }
       }, [root, desktopInfo.canOpen])
+
+      // Open a directory in the native terminal (file -> its containing folder).
+      const openInTerminal = useCallback(async (rel) => {
+        if (!root || !terminalInfo.supported) return
+        setErr('')
+        try {
+          await api('/open-terminal', { root, path: rel || '' })
+        } catch (e) { setErr(e.message || t('openInTerminal')) }
+      }, [root, terminalInfo.supported])
 
       const onItemClick = useCallback((item) => {
         if (item.dir) {
@@ -312,6 +325,12 @@ window.__ModuleLoader__.load({
             title: desktopInfo.canOpen ? '' : t('openUnavailable'),
             onClick: () => openInFolder(''),
           }, desktopInfo.fileManager === 'finder' ? t('openInFolder') : (desktopInfo.fileManager === 'explorer' ? t('openInExplorer') : t('openInFolderGeneric'))),
+          h('button', {
+            type: 'button', className: 'dshFm-btn',
+            disabled: busy || !root || !terminalInfo.supported,
+            title: terminalInfo.supported ? '' : t('openTerminalUnsupported'),
+            onClick: () => openInTerminal(''),
+          }, '>_ ' + t('openInTerminal')),
           h('button', { type: 'button', className: 'dshFm-btn dshFm-btnNew' + (showNewFolder ? ' dshFm-btnActive' : ''), disabled: busy || !root, onClick: () => { setShowNewFile(false); setShowNewFolder((v) => !v) } }, '📁+ ' + t('newFolder')),
           h('button', { type: 'button', className: 'dshFm-btn dshFm-btnNewAlt' + (showNewFile ? ' dshFm-btnActive' : ''), disabled: busy || !root, onClick: () => { setShowNewFolder(false); setShowNewFile((v) => !v) } }, '📄+ ' + t('newFile'))
         ),
@@ -384,6 +403,7 @@ window.__ModuleLoader__.load({
                     h('span', { className: 'dshFm-time' }, timeStr(item.mtime)),
                     h('span', { className: 'dshFm-itemActions' },
                       desktopInfo.canOpen ? h('button', { type: 'button', className: 'dshFm-mini', title: t('revealInFolder'), onClick: (e) => { e.stopPropagation(); openInFolder(item.path) } }, '📂') : null,
+                      terminalInfo.supported ? h('button', { type: 'button', className: 'dshFm-mini', title: t('openInTerminal'), onClick: (e) => { e.stopPropagation(); openInTerminal(item.path) } }, '>_') : null,
                       h('button', { type: 'button', className: 'dshFm-mini', title: t('rename'), onClick: (e) => { e.stopPropagation(); startRename(item) } }, '✎'),
                       h('button', { type: 'button', className: 'dshFm-mini dshFm-miniDel', title: t('delete'), onClick: (e) => { e.stopPropagation(); deleteItem(item) } }, '×')
                     )
