@@ -28,6 +28,7 @@ window.__ModuleLoader__.load({
       openInFolder: '在访达打开', openInExplorer: '在资源管理器打开', openInFolderGeneric: '在文件管理器打开',
       revealInFolder: '在文件管理器中定位', openUnavailable: '当前环境不支持在系统文件管理器中打开',
       openInTerminal: '在终端打开', openTerminalUnsupported: '当前平台不支持在终端中打开',
+      collapseList: '收起文件列表', expandList: '展开文件列表',
       newFolder: '新建文件夹', folderName: '文件夹名称', create: '创建',
       edit: '编辑', save: '保存', cancel: '取消', saved: '已保存',
       confirmOverwrite: '确定保存覆盖该文件？', newFile: '新建文件', fileName: '文件名',
@@ -48,6 +49,7 @@ window.__ModuleLoader__.load({
       openInFolder: 'Open in Finder', openInExplorer: 'Open in Explorer', openInFolderGeneric: 'Open in file manager',
       revealInFolder: 'Reveal in file manager', openUnavailable: 'Native file manager opening is unavailable in this environment',
       openInTerminal: 'Open in Terminal', openTerminalUnsupported: 'Opening a terminal is unsupported on this platform',
+      collapseList: 'Collapse file list', expandList: 'Expand file list',
       newFolder: 'New folder', folderName: 'Folder name', create: 'Create',
       edit: 'Edit', save: 'Save', cancel: 'Cancel', saved: 'Saved',
       confirmOverwrite: 'Overwrite this file?', newFile: 'New file', fileName: 'File name',
@@ -123,6 +125,26 @@ window.__ModuleLoader__.load({
       const [editContent, setEditContent] = useState('')
       const [msg, setMsg] = useState('')
       const [renaming, setRenaming] = useState('')
+      const [menu, setMenu] = useState(null)  // { path, x, y }
+      const [colWidths, setColWidths] = useState({ size: 60, time: 88, actions: 44 })
+      const [listCollapsed, setListCollapsed] = useState(false)
+
+      // Drag a header divider to resize a column (name stays elastic).
+      const startResize = useCallback((key, e) => {
+        e.preventDefault(); e.stopPropagation()
+        const startX = e.clientX
+        const startW = colWidths[key]
+        const onMove = (ev) => {
+          const next = Math.max(32, Math.min(240, startW + ev.clientX - startX))
+          setColWidths((w) => ({ ...w, [key]: next }))
+        }
+        const onUp = () => {
+          document.removeEventListener('mousemove', onMove)
+          document.removeEventListener('mouseup', onUp)
+        }
+        document.addEventListener('mousemove', onMove)
+        document.addEventListener('mouseup', onUp)
+      }, [colWidths])
       const [renameValue, setRenameValue] = useState('')
       const [query, setQuery] = useState('')
       const [showHidden, setShowHidden] = useState(false)
@@ -303,6 +325,16 @@ window.__ModuleLoader__.load({
       }, [ctx])
 
       return h('div', { className: 'dshFm-root' },
+        // Overlay closes the menu on outside click; menu itself is fixed-positioned
+        // so it escapes the list's overflow:hidden clipping.
+        menu ? h('div', { className: 'dshFm-menuOverlay', onClick: () => setMenu(null) }) : null,
+        menu ? h('div', { className: 'dshFm-menu', style: { left: menu.x - 150, top: menu.y } },
+          desktopInfo.canOpen ? h('button', { type: 'button', onClick: () => { setMenu(null); openInFolder(menu.path) } },
+            '1. ' + (desktopInfo.fileManager === 'finder' ? t('openInFolder') : (desktopInfo.fileManager === 'explorer' ? t('openInExplorer') : t('openInFolderGeneric')))) : null,
+          terminalInfo.supported ? h('button', { type: 'button', onClick: () => { setMenu(null); openInTerminal(menu.path) } }, '2. ' + t('openInTerminal')) : null,
+          h('button', { type: 'button', onClick: () => { setMenu(null); startRename(menu.item) } }, '3. ' + t('rename')),
+          h('button', { type: 'button', className: 'dshFm-menuDel', onClick: () => { setMenu(null); deleteItem(menu.item) } }, '4. ' + t('delete'))
+        ) : null,
         h('div', { className: 'dshFm-head' },
           h('div', null,
             h('div', { className: 'dshFm-title' }, t('title')),
@@ -320,13 +352,13 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', className: 'dshFm-btn', disabled: busy || !root, onClick: goUp }, '↑ ' + t('up')),
           h('button', { type: 'button', className: 'dshFm-btn', disabled: busy || !root, onClick: () => loadDir(root, dir) }, t('refresh')),
           h('button', {
-            type: 'button', className: 'dshFm-btn',
+            type: 'button', className: 'dshFm-btn dshFm-btnSystem',
             disabled: busy || !root || !desktopInfo.canOpen,
             title: desktopInfo.canOpen ? '' : t('openUnavailable'),
             onClick: () => openInFolder(''),
           }, desktopInfo.fileManager === 'finder' ? t('openInFolder') : (desktopInfo.fileManager === 'explorer' ? t('openInExplorer') : t('openInFolderGeneric'))),
           h('button', {
-            type: 'button', className: 'dshFm-btn',
+            type: 'button', className: 'dshFm-btn dshFm-btnSystem',
             disabled: busy || !root || !terminalInfo.supported,
             title: terminalInfo.supported ? '' : t('openTerminalUnsupported'),
             onClick: () => openInTerminal(''),
@@ -373,12 +405,25 @@ window.__ModuleLoader__.load({
             t('showHidden')
           )
         ),
-        h('div', { className: 'dshFm-cols' },
+        h('div', {
+          className: 'dshFm-cols' + (listCollapsed ? ' dshFm-listOff' : ''),
+          style: { '--fmCols': `minmax(0,1fr) ${colWidths.size}px ${colWidths.time}px ${colWidths.actions}px` },
+        },
           h('div', { className: 'dshFm-col dshFm-list' },
-            h('div', { className: 'dshFm-listHead' },
-              h('span', null, t('name')), h('span', null, t('size')), h('span', null, t('modified')), h('span', null, t('actions'))
+            h('div', { style: { display: 'flex', justifyContent: 'flex-end', flex: '0 0 auto' } },
+              h('button', {
+                type: 'button', className: 'dshFm-listToggle',
+                title: listCollapsed ? t('expandList') : t('collapseList'),
+                onClick: () => setListCollapsed((v) => !v),
+              }, listCollapsed ? '»' : '«')
             ),
-            h('div', { className: 'dshFm-scroll' },
+            listCollapsed ? null : h('div', { className: 'dshFm-listHead' },
+              h('span', { className: 'dshFm-colName dshFm-name' }, h('span', { className: 'dshFm-ico' }, '\u00a0'), ' ', t('name')),
+              h('span', { className: 'dshFm-colHead' }, t('size'), h('span', { className: 'dshFm-resizer', onMouseDown: (e) => startResize('size', e) })),
+              h('span', { className: 'dshFm-colHead' }, t('modified'), h('span', { className: 'dshFm-resizer', onMouseDown: (e) => startResize('time', e) })),
+              h('span', { className: 'dshFm-colHead' }, t('actions'), h('span', { className: 'dshFm-resizer', onMouseDown: (e) => startResize('actions', e) }))
+            ),
+            listCollapsed ? null : h('div', { className: 'dshFm-scroll' },
               visibleItems.length === 0
                 ? h('div', { className: 'dshFm-note' }, query.trim() ? t('noMatches') : (workspaces.length ? t('emptyDir') : t('noWorkspace')))
                 : visibleItems.map((item) =>
@@ -401,11 +446,16 @@ window.__ModuleLoader__.load({
                       : h('span', { className: 'dshFm-name' }, h('span', { className: 'dshFm-ico' }, iconFor(item)), ' ', item.name),
                     h('span', { className: 'dshFm-size' }, item.dir ? '—' : humanSize(item.size)),
                     h('span', { className: 'dshFm-time' }, timeStr(item.mtime)),
-                    h('span', { className: 'dshFm-itemActions' },
-                      desktopInfo.canOpen ? h('button', { type: 'button', className: 'dshFm-mini', title: t('revealInFolder'), onClick: (e) => { e.stopPropagation(); openInFolder(item.path) } }, '📂') : null,
-                      terminalInfo.supported ? h('button', { type: 'button', className: 'dshFm-mini', title: t('openInTerminal'), onClick: (e) => { e.stopPropagation(); openInTerminal(item.path) } }, '>_') : null,
-                      h('button', { type: 'button', className: 'dshFm-mini', title: t('rename'), onClick: (e) => { e.stopPropagation(); startRename(item) } }, '✎'),
-                      h('button', { type: 'button', className: 'dshFm-mini dshFm-miniDel', title: t('delete'), onClick: (e) => { e.stopPropagation(); deleteItem(item) } }, '×')
+                    h('span', { className: 'dshFm-itemActions', onClick: (e) => e.stopPropagation() },
+                      h('button', {
+                        type: 'button', className: 'dshFm-mini dshFm-more', title: t('actions'),
+                        onClick: (e) => {
+                          e.stopPropagation()
+                          if (menu && menu.path === item.path) { setMenu(null); return }
+                          const r = e.currentTarget.getBoundingClientRect()
+                          setMenu({ path: item.path, item, x: r.right, y: r.bottom + 4 })
+                        },
+                      }, '⋯')
                     )
                   )
                 )
@@ -471,14 +521,14 @@ window.__ModuleLoader__.load({
       style.dataset.plugin = NS
       style.dataset.pluginCss = STYLE_ID
       style.textContent = `
-.dshFm-root{display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding:16px 18px 18px;gap:10px;overflow:hidden;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base)}
+.dshFm-root{display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding:20px 22px 20px;gap:14px;overflow:hidden;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base)}
 .dshFm-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex:0 0 auto}
 .dshFm-title{font-size:20px;font-weight:700;line-height:1.3}
 .dshFm-sub{font-size:12px;color:var(--dsw-alias-label-secondary);margin-top:3px}
 .dshFm-back{display:inline-flex;align-items:center;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12px;padding:5px 11px;border-radius:8px;cursor:pointer;font-family:inherit;white-space:nowrap}
 .dshFm-err{font-size:11px;color:var(--dsw-alias-state-error-primary);flex:0 0 auto}
 .dshFm-bar{display:flex;align-items:center;gap:8px;font-size:12px;flex:0 0 auto;flex-wrap:wrap}
-.dshFm-btn{padding:6px 11px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap}
+.dshFm-btn{padding:7px 12px;border-radius:7px;box-shadow:0 1px 2px rgba(0,0,0,.04);border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap}
 .dshFm-btn:hover{border-color:var(--dsw-alias-brand-primary)}
 .dshFm-btn:disabled{opacity:.45;cursor:not-allowed}
 .dshFm-btnSm{padding:4px 8px;font-size:11px}
@@ -503,28 +553,45 @@ window.__ModuleLoader__.load({
 .dshFm-search{flex:1 1 200px}
 .dshFm-check{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dsw-alias-label-secondary);cursor:pointer;white-space:nowrap}
 .dshFm-check input{accent-color:var(--dsw-alias-brand-primary)}
-.dshFm-cols{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,1.1fr);gap:12px;flex:1 1 auto;min-height:0}
+.dshFm-cols{display:flex;gap:14px;flex:1 1 auto;min-height:0}
+.dshFm-cols .dshFm-list{flex:1 1 42%;min-width:260px;transition:flex-basis .18s ease}
+.dshFm-cols .dshFm-preview{flex:1 1 58%;min-width:0}
+.dshFm-cols.dshFm-listOff .dshFm-list{flex:0 0 40px;min-width:40px;overflow:hidden;padding:6px}
+.dshFm-cols.dshFm-listOff .dshFm-preview{flex:1 1 100%}
+.dshFm-listToggle{border:0;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:12px;padding:3px 8px;border-radius:6px;cursor:pointer;font-family:inherit;white-space:nowrap}
+.dshFm-listToggle:hover{color:var(--dsw-alias-brand-primary)}
 .dshFm-col{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
-.dshFm-list{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:8px;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.dshFm-list{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:10px;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .dshFm-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
-.dshFm-listHead{display:grid;grid-template-columns:1fr 66px 96px 88px;gap:6px;padding:4px 8px;font-size:10.5px;color:var(--dsw-alias-label-secondary);border-bottom:1px solid var(--dsw-alias-border-l1);flex:0 0 auto}
-.dshFm-item{display:grid;grid-template-columns:1fr 66px 96px 88px;gap:6px;align-items:center;padding:7px 8px;border-radius:7px;font-size:12px;cursor:pointer;overflow:hidden;flex:0 0 auto;min-height:28px}
+.dshFm-listHead{display:grid;grid-template-columns:var(--fmCols,minmax(0,1fr) 60px 88px 44px);gap:6px;padding:4px 10px;font-size:10.5px;color:var(--dsw-alias-label-secondary);border-bottom:1px solid var(--dsw-alias-border-l1);flex:0 0 auto}
+.dshFm-item{display:grid;grid-template-columns:var(--fmCols,minmax(0,1fr) 60px 88px 44px);gap:6px;align-items:center;padding:6px 10px;border-radius:8px;font-size:12.5px;cursor:pointer;overflow:hidden;flex:0 0 auto;min-height:30px}
 .dshFm-item:hover{background:var(--dsw-alias-bg-layer-2)}
-.dshFm-itemOn{background:var(--dsw-alias-bg-layer-2);outline:1px solid var(--dsw-alias-brand-primary)}
-.dshFm-itemActions{display:flex;gap:2px;align-items:center;justify-content:flex-end}
+.dshFm-itemOn{background:var(--dsw-alias-bg-layer-2);box-shadow:inset 3px 0 0 var(--dsw-alias-brand-primary)}
+.dshFm-colName{display:flex;align-items:center;justify-content:flex-start}
+.dshFm-colHead{position:relative;display:flex;align-items:center;justify-content:flex-start;padding-left:0}
+.dshFm-resizer{position:absolute;right:-3px;top:0;bottom:0;width:7px;cursor:col-resize;z-index:2}
+.dshFm-resizer:hover{background:var(--dsw-alias-brand-primary);opacity:.5;border-radius:3px}
+.dshFm-itemActions{position:relative;display:flex;align-items:center;justify-content:flex-start}
+.dshFm-more{font-size:16px;line-height:1;padding:2px 6px}
+.dshFm-menuOverlay{position:fixed;inset:0;z-index:29;background:transparent}
+.dshFm-menu{position:fixed;z-index:30;width:150px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:9px;box-shadow:0 6px 18px rgba(0,0,0,.24);padding:4px;display:flex;flex-direction:column;gap:2px}
+.dshFm-menu button{border:0;background:transparent;color:var(--dsw-alias-label-primary);font-size:12px;text-align:left;padding:7px 9px;border-radius:6px;cursor:pointer;font-family:inherit;white-space:nowrap}
+.dshFm-menu button:hover{background:var(--dsw-alias-bg-layer-2)}
+.dshFm-menu .dshFm-menuDel{color:var(--dsw-alias-state-error-primary)}
+.dshFm-btnSystem{background:var(--dsw-alias-bg-layer-2)}
 .dshFm-mini{border:0;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:13px;padding:2px 4px;border-radius:5px;font-family:inherit}
 .dshFm-mini:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .dshFm-miniDel:hover{color:var(--dsw-alias-state-error-primary)}
 .dshFm-renameInput{width:100%;padding:3px 5px;font-size:12px}
 .dshFm-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dshFm-ico{flex:0 0 auto}
-.dshFm-size,.dshFm-time{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dshFm-size,.dshFm-time{font-size:11px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .dshFm-note{font-size:12px;color:var(--dsw-alias-label-secondary);padding:8px;line-height:1.6;overflow:auto;flex:0 0 auto}
 .dshFm-center{flex:1 1 auto;display:flex;align-items:center;justify-content:center;text-align:center}
-.dshFm-preview{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:10px}
+.dshFm-preview{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);padding:14px}
 .dshFm-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
 .dshFm-cardTitle{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.dshFm-content{flex:1 1 auto;min-height:0;overflow:auto;margin:0;padding:12px;border-radius:8px;background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l1);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-all}
+.dshFm-content{flex:1 1 auto;min-height:0;overflow:auto;margin:0;padding:14px;border-radius:10px;background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l1);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-all}
 .dshFm-foot{display:flex;gap:16px;flex:0 0 auto;font-size:11px;color:var(--dsw-alias-label-secondary)}
 @media(max-width:900px){.dshFm-cols{grid-template-columns:1fr;overflow-y:auto}.dshFm-col{overflow:visible}}
 `
