@@ -126,6 +126,8 @@ window.__ModuleLoader__.load({
       const [msg, setMsg] = useState('')
       const [renaming, setRenaming] = useState('')
       const [menu, setMenu] = useState(null)  // { path, x, y }
+      const [ctxMenu, setCtxMenu] = useState(null)   // { x, y, dir }
+      const [newTargetDir, setNewTargetDir] = useState('')
       const [colWidths, setColWidths] = useState({ size: 60, time: 88, actions: 44 })
       const [listCollapsed, setListCollapsed] = useState(false)
 
@@ -221,29 +223,29 @@ window.__ModuleLoader__.load({
         if (!name || !root) return
         setBusy(true); setErr('')
         try {
-          await api('/mkdir', { root, parent: dir, name })
+          await api('/mkdir', { root, parent: newTargetDir, name })
           setShowNewFolder(false); setNewFolderName('')
-          await loadDir(root, dir)
+          await loadDir(root, newTargetDir)
         } catch (e) { setErr(e.message) }
         finally { setBusy(false) }
-      }, [newFolderName, root, dir, loadDir])
+      }, [newFolderName, root, newTargetDir, loadDir])
 
       const createFile = useCallback(async () => {
         let name = newFileName.trim()
         if (!name || !root) return
         if (!/\.[^.]+$/.test(name)) name += '.txt'
-        const path = dir ? dir + '/' + name : name
+        const path = newTargetDir ? newTargetDir + '/' + name : name
         setBusy(true); setErr('')
         try {
           await api('/write', { root, path, content: '' })
           setShowNewFile(false); setNewFileName('')
-          await loadDir(root, dir)
+          await loadDir(root, newTargetDir)
           setSelected(path)
           setFile({ binary: false, text: '', name, size: 0, ext: name.slice(name.lastIndexOf('.')) })
           setEditContent(''); setEditing(true); setMsg('')
         } catch (e) { setErr(e.message) }
         finally { setBusy(false) }
-      }, [newFileName, root, dir, loadDir])
+      }, [newFileName, root, newTargetDir, loadDir])
 
       const startEdit = useCallback(() => {
         if (!file || file.binary) return
@@ -335,6 +337,11 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', onClick: () => { setMenu(null); startRename(menu.item) } }, '3. ' + t('rename')),
           h('button', { type: 'button', className: 'dshFm-menuDel', onClick: () => { setMenu(null); deleteItem(menu.item) } }, '4. ' + t('delete'))
         ) : null,
+        ctxMenu ? h('div', { className: 'dshFm-menuOverlay', onClick: () => setCtxMenu(null) }) : null,
+        ctxMenu ? h('div', { className: 'dshFm-menu', style: { left: Math.min(ctxMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 9999) - 160), top: Math.min(ctxMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 9999) - 90) } },
+          h('button', { type: 'button', onClick: () => { setNewTargetDir(ctxMenu.dir); setCtxMenu(null); setShowNewFile(false); setShowNewFolder(true) } }, '1. ' + t('newFolder')),
+          h('button', { type: 'button', onClick: () => { setNewTargetDir(ctxMenu.dir); setCtxMenu(null); setShowNewFolder(false); setShowNewFile(true) } }, '2. ' + t('newFile'))
+        ) : null,
         h('div', { className: 'dshFm-head' },
           h('div', null,
             h('div', { className: 'dshFm-title' }, t('title')),
@@ -363,13 +370,13 @@ window.__ModuleLoader__.load({
             title: terminalInfo.supported ? '' : t('openTerminalUnsupported'),
             onClick: () => openInTerminal(''),
           }, '>_ ' + t('openInTerminal')),
-          h('button', { type: 'button', className: 'dshFm-btn dshFm-btnNew' + (showNewFolder ? ' dshFm-btnActive' : ''), disabled: busy || !root, onClick: () => { setShowNewFile(false); setShowNewFolder((v) => !v) } }, '📁+ ' + t('newFolder')),
-          h('button', { type: 'button', className: 'dshFm-btn dshFm-btnNewAlt' + (showNewFile ? ' dshFm-btnActive' : ''), disabled: busy || !root, onClick: () => { setShowNewFolder(false); setShowNewFile((v) => !v) } }, '📄+ ' + t('newFile'))
+          h('button', { type: 'button', className: 'dshFm-btn dshFm-btnNew' + (showNewFolder ? ' dshFm-btnActive' : ''), disabled: busy || !root, onClick: () => { setNewTargetDir(dir); setShowNewFile(false); setShowNewFolder((v) => !v) } }, '📁+ ' + t('newFolder')),
+          h('button', { type: 'button', className: 'dshFm-btn dshFm-btnNewAlt' + (showNewFile ? ' dshFm-btnActive' : ''), disabled: busy || !root, onClick: () => { setNewTargetDir(dir); setShowNewFolder(false); setShowNewFile((v) => !v) } }, '📄+ ' + t('newFile'))
         ),
         showNewFolder
           ? h('div', { className: 'dshFm-newRow' },
               h('input', {
-                className: 'dshFm-input', value: newFolderName, placeholder: t('folderName'),
+                className: 'dshFm-input', value: newFolderName, placeholder: t('folderName'), autoFocus: true,
                 onChange: (e) => setNewFolderName(e.target.value),
                 onKeyDown: (e) => { if (e.key === 'Enter') createFolder() },
               }),
@@ -379,7 +386,7 @@ window.__ModuleLoader__.load({
           : showNewFile
             ? h('div', { className: 'dshFm-newRow' },
                 h('input', {
-                  className: 'dshFm-input', value: newFileName, placeholder: t('fileName'),
+                  className: 'dshFm-input', value: newFileName, placeholder: t('fileName'), autoFocus: true,
                   onChange: (e) => setNewFileName(e.target.value),
                   onKeyDown: (e) => { if (e.key === 'Enter') createFile() },
                 }),
@@ -423,7 +430,14 @@ window.__ModuleLoader__.load({
               h('span', { className: 'dshFm-colHead' }, t('modified'), h('span', { className: 'dshFm-resizer', onMouseDown: (e) => startResize('time', e) })),
               h('span', { className: 'dshFm-colHead' }, t('actions'), h('span', { className: 'dshFm-resizer', onMouseDown: (e) => startResize('actions', e) }))
             ),
-            listCollapsed ? null : h('div', { className: 'dshFm-scroll' },
+            listCollapsed ? null : h('div', {
+              className: 'dshFm-scroll',
+              onContextMenu: (e) => {
+                e.preventDefault()
+                setMenu(null)
+                setCtxMenu({ x: e.clientX, y: e.clientY, dir })
+              },
+            },
               visibleItems.length === 0
                 ? h('div', { className: 'dshFm-note' }, query.trim() ? t('noMatches') : (workspaces.length ? t('emptyDir') : t('noWorkspace')))
                 : visibleItems.map((item) =>
@@ -431,6 +445,11 @@ window.__ModuleLoader__.load({
                     key: item.path,
                     className: 'dshFm-item' + (selected === item.path ? ' dshFm-itemOn' : ''),
                     onClick: () => { if (renaming !== item.path) onItemClick(item) },
+                    onContextMenu: item.dir ? (e) => {
+                      e.preventDefault(); e.stopPropagation()
+                      setMenu(null)
+                      setCtxMenu({ x: e.clientX, y: e.clientY, dir: item.path })
+                    } : undefined,
                   },
                     renaming === item.path
                       ? h('input', {
